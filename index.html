@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>.eni → JSON byte array converter</title>
+  <style>
+    body { font-family: sans-serif; padding: 1rem; background: #111; color: #eee; }
+    h1 { font-size: 1.2rem; }
+    input, button { margin: 0.5rem 0; }
+    textarea {
+      width: 100%;
+      height: 250px;
+      background: #000;
+      color: #ffa500;
+      font-family: monospace;
+      font-size: 12px;
+      padding: 0.5rem;
+      white-space: pre;
+      overflow: auto;
+    }
+    .status { margin-top: 0.5rem; font-size: 0.9rem; }
+    .status.ok { color: #7fff7f; }
+    .status.err { color: #ff7f7f; }
+  </style>
+</head>
+<body>
+  <h1>.eni → JSON byte array converter</h1>
+
+  <input type="file" id="fileInput" accept=".eni,.bin,.dat,.txt">
+  <br>
+  <button id="convertBtn">Convert to JSON byte array</button>
+  <button id="downloadBtn" disabled>Download JSON</button>
+
+  <div class="status" id="status"></div>
+
+  <h2>Output (copyable JSON)</h2>
+  <textarea id="output" readonly></textarea>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const convertBtn = document.getElementById('convertBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const output = document.getElementById('output');
+    const statusEl = document.getElementById('status');
+
+    let lastJsonText = '';
+    let lastFileName = '';
+
+    function setStatus(msg, ok = true) {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + (ok ? 'ok' : 'err');
+    }
+
+    async function readFileAsArrayBuffer(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    convertBtn.addEventListener('click', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        setStatus('No file selected.', false);
+        return;
+      }
+
+      setStatus('Reading file as bytes…');
+      downloadBtn.disabled = true;
+      output.value = '';
+      lastJsonText = '';
+      lastFileName = file.name;
+
+      try {
+        const buffer = await readFileAsArrayBuffer(file);
+        const bytes = new Uint8Array(buffer);
+
+        // Build JSON object: { "bytes": [ ... ] }
+        const obj = { bytes: Array.from(bytes) };
+        const jsonText = JSON.stringify(obj, null, 2);
+
+        lastJsonText = jsonText;
+        output.value = jsonText;
+        downloadBtn.disabled = false;
+
+        setStatus(`Converted ${bytes.length} bytes from "${file.name}".`);
+      } catch (err) {
+        console.error(err);
+        setStatus('Error reading file: ' + err, false);
+      }
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      if (!lastJsonText) return;
+
+      const blob = new Blob([lastJsonText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+
+      const baseName = lastFileName.replace(/\.[^.]+$/, '');
+      a.href = url;
+      a.download = (baseName || 'data') + '.bytes.json';
+
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
